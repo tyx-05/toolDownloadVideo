@@ -124,37 +124,7 @@ export default function Home() {
         proxyUrl = `/api/proxy?mode=merge&format=${encodeURIComponent(option.format_spec || "best")}&source=${encodeURIComponent(option.source_url)}&title=${encodeURIComponent(safeTitle)}`;
       }
 
-      // Try File System Access API for "Save As" dialog
-      if ("showSaveFilePicker" in window) {
-        try {
-          const fileHandle = await (window as any).showSaveFilePicker({
-            suggestedName: `${safeTitle}.${ext}`,
-            types: [
-              {
-                description: isAudio ? "Audio file" : "Video file",
-                accept: isAudio
-                  ? { "audio/mp4": [".m4a"] }
-                  : { "video/mp4": [".mp4"] },
-              },
-            ],
-          });
-
-          const response = await fetch(proxyUrl);
-          if (!response.ok) {
-            const errData = await response.json().catch(() => ({}));
-            throw new Error(errData.error || "Download failed");
-          }
-
-          const writable = await fileHandle.createWritable();
-          await response.body?.pipeTo(writable);
-          return;
-        } catch (err: any) {
-          if (err.name === "AbortError") return;
-          console.warn("File System Access API failed, using fallback:", err);
-        }
-      }
-
-      // Fallback: regular download via anchor tag
+      // Standard single download via anchor tag (prevents double Save As popup)
       const a = document.createElement("a");
       a.href = proxyUrl;
       a.download = `${safeTitle}.${ext}`;
@@ -164,7 +134,7 @@ export default function Home() {
     } catch (err: any) {
       setError(err.message || "Download failed");
     } finally {
-      setTimeout(() => setDownloadingIdx(null), 2000);
+      setTimeout(() => setDownloadingIdx(null), 1500);
     }
   };
 
