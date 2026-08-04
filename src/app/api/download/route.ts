@@ -141,53 +141,46 @@ export async function POST(request: NextRequest) {
     let stdout = "";
     let lastError = "";
 
-    // Strategy 1: Default client with cookies (best format availability)
-    try {
-      const result = await execAsync(
-        `yt-dlp -J --no-warnings ${cookiesFlag} --ignore-no-formats-error -f "b/bv+ba/b*" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-        { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
-      );
-      if (result.stdout && result.stdout.trim().startsWith("{")) {
-        stdout = result.stdout;
-      } else {
-        lastError = result.stderr || "Empty output";
-      }
-    } catch (err: any) {
-      lastError = err.stderr || err.message || "Unknown error";
-      console.error("yt-dlp default failed:", lastError.slice(0, 200));
-    }
+    // Clean extraction attempts with multiple strategies
+    const strategies = [
+      // 1. With cookies if available, default client
+      `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 2. Without cookies, default client
+      `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 3. Mobile web client with cookies
+      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=mweb" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 4. Mobile web client without cookies
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=mweb" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 5. Android creator client
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android_creator" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+    ];
 
-    // Strategy 2: Try with mweb player client as fallback
-    if (!stdout) {
-      const fallbackClients = [
-        "youtube:player_client=mweb",
-        "youtube:player_client=android_creator",
-        "youtube:player_client=ios",
-      ];
-      for (const clientArg of fallbackClients) {
-        try {
-          const result = await execAsync(
-            `yt-dlp -J --no-warnings ${cookiesFlag} --ignore-no-formats-error -f "b/bv+ba/b*" --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-            { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
-          );
-          if (result.stdout && result.stdout.trim().startsWith("{")) {
-            stdout = result.stdout;
-            break;
-          }
-        } catch (err: any) {
-          lastError = err.stderr || err.message || "Unknown error";
-          console.error(`yt-dlp failed with ${clientArg}:`, lastError.slice(0, 200));
+    for (const cmd of strategies) {
+      try {
+        const result = await execAsync(cmd, {
+          timeout: 45000,
+          maxBuffer: 10 * 1024 * 1024,
+        });
+        if (result.stdout && result.stdout.trim().startsWith("{")) {
+          stdout = result.stdout;
+          break;
         }
+      } catch (err: any) {
+        lastError = err.stderr || err.message || "Unknown error";
+        console.error(`yt-dlp strategy failed:`, lastError.slice(0, 150));
       }
     }
 
     if (!stdout) {
       console.error("All yt-dlp strategies failed. Last error:", lastError);
-      const errorDetail = lastError.slice(0, 300);
+      let userFriendlyError = "Failed to extract video information. Ensure the link is valid and public.";
+      if (lastError.includes("Sign in to confirm you’re not a bot") || lastError.includes("Sign in to confirm you're not a bot")) {
+        userFriendlyError = "YouTube requires authentication cookies on cloud server. Please check cookies setup.";
+      } else if (lastError.includes("Video unavailable") || lastError.includes("Private video")) {
+        userFriendlyError = "This video is private, unavailable, or restricted.";
+      }
       return NextResponse.json(
-        {
-          error: `Extraction failed. Detail: ${errorDetail}`,
-        },
+        { error: userFriendlyError },
         { status: 500 }
       );
     }
