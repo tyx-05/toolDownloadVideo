@@ -1,7 +1,7 @@
 import { NextRequest } from "next/server";
 import { exec, spawn } from "child_process";
 import { promisify } from "util";
-import { createReadStream, unlinkSync, existsSync, statSync, mkdirSync, writeFileSync } from "fs";
+import { createReadStream, unlinkSync, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from "fs";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { tmpdir } from "os";
@@ -13,13 +13,21 @@ const SECRETS_COOKIES_PATH = "/etc/secrets/cookies.txt";
 const TEMP_COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
 function getCookiesFlag(): string {
   if (existsSync(SECRETS_COOKIES_PATH)) {
-    return `--cookies "${SECRETS_COOKIES_PATH}"`;
+    try {
+      const content = readFileSync(SECRETS_COOKIES_PATH, "utf-8");
+      if (content && content.trim().length > 10) {
+        writeFileSync(TEMP_COOKIES_PATH, content, "utf-8");
+        return `--cookies "${TEMP_COOKIES_PATH}"`;
+      }
+    } catch (e) {
+      console.error("Failed to read /etc/secrets/cookies.txt:", e);
+    }
   }
   if (existsSync(TEMP_COOKIES_PATH)) {
     return `--cookies "${TEMP_COOKIES_PATH}"`;
   }
   const cookiesEnv = process.env.YOUTUBE_COOKIES;
-  if (cookiesEnv) {
+  if (cookiesEnv && cookiesEnv.trim().length > 10) {
     try {
       writeFileSync(TEMP_COOKIES_PATH, cookiesEnv, "utf-8");
       return `--cookies "${TEMP_COOKIES_PATH}"`;

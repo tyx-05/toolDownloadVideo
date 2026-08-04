@@ -1,7 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { exec } from "child_process";
 import { promisify } from "util";
-import { writeFileSync, existsSync } from "fs";
+import { readFileSync, writeFileSync, existsSync } from "fs";
 import { join } from "path";
 import { tmpdir } from "os";
 
@@ -10,18 +10,27 @@ const execAsync = promisify(exec);
 // Read YouTube cookies: first from Render Secret Files, then from env variable
 const SECRETS_COOKIES_PATH = "/etc/secrets/cookies.txt";
 const TEMP_COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
+
 function getCookiesFlag(): string {
-  // Option 1: Render Secret Files (recommended)
+  // Option 1: Render Secret Files
   if (existsSync(SECRETS_COOKIES_PATH)) {
-    return `--cookies "${SECRETS_COOKIES_PATH}"`;
+    try {
+      const content = readFileSync(SECRETS_COOKIES_PATH, "utf-8");
+      if (content && content.trim().length > 10) {
+        writeFileSync(TEMP_COOKIES_PATH, content, "utf-8");
+        return `--cookies "${TEMP_COOKIES_PATH}"`;
+      }
+    } catch (e) {
+      console.error("Failed to read /etc/secrets/cookies.txt:", e);
+    }
   }
   // Option 2: Already written temp file
   if (existsSync(TEMP_COOKIES_PATH)) {
     return `--cookies "${TEMP_COOKIES_PATH}"`;
   }
-  // Option 3: Environment variable → write to temp file
+  // Option 3: Environment variable
   const cookiesEnv = process.env.YOUTUBE_COOKIES;
-  if (cookiesEnv) {
+  if (cookiesEnv && cookiesEnv.trim().length > 10) {
     try {
       writeFileSync(TEMP_COOKIES_PATH, cookiesEnv, "utf-8");
       return `--cookies "${TEMP_COOKIES_PATH}"`;
