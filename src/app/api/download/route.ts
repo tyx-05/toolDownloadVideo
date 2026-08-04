@@ -1,0 +1,230 @@
+import { NextRequest, NextResponse } from "next/server";
+import { exec } from "child_process";
+import { promisify } from "util";
+
+const execAsync = promisify(exec);
+
+interface YTDLPFormat {
+  format_id: string;
+  ext: string;
+  vcodec: string;
+  acodec: string;
+  url: string;
+  height?: number;
+  width?: number;
+  filesize?: number;
+  filesize_approx?: number;
+  format_note?: string;
+  resolution?: string;
+  tbr?: number;
+  protocol?: string;
+}
+
+interface YTDLPInfo {
+  id: string;
+  title: string;
+  extractor: string;
+  extractor_key: string;
+  thumbnail: string;
+  duration: number;
+  url?: string;
+  formats: YTDLPFormat[];
+}
+
+// Quality tiers using yt-dlp format selection for merge mode
+const QUALITY_TIERS = [
+  {
+    height: 2160,
+    label: "MP4 4K (2160p)",
+    format:
+      "bestvideo[height<=2160][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=2160]+bestaudio/best[height<=2160]",
+  },
+  {
+    height: 1440,
+    label: "MP4 2K (1440p)",
+    format:
+      "bestvideo[height<=1440][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1440]+bestaudio/best[height<=1440]",
+  },
+  {
+    height: 1080,
+    label: "MP4 Full HD (1080p)",
+    format:
+      "bestvideo[height<=1080][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=1080]+bestaudio/best[height<=1080]",
+  },
+  {
+    height: 720,
+    label: "MP4 HD (720p)",
+    format:
+      "bestvideo[height<=720][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=720]+bestaudio/best[height<=720]",
+  },
+  {
+    height: 480,
+    label: "MP4 SD (480p)",
+    format:
+      "bestvideo[height<=480][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=480]+bestaudio/best[height<=480]",
+  },
+  {
+    height: 360,
+    label: "MP4 Low (360p)",
+    format:
+      "bestvideo[height<=360][ext=mp4]+bestaudio[ext=m4a]/bestvideo[height<=360]+bestaudio/best[height<=360]",
+  },
+];
+
+interface QualityResult {
+  label: string;
+  is_proxy: boolean;
+  // For direct proxy mode (combined formats - instant start)
+  direct_url?: string;
+  // For merge mode (separate video+audio - yt-dlp handles)
+  format_spec?: string;
+  source_url: string;
+  filesize?: number;
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    const body = await request.json();
+    const videoUrl = body.url;
+
+    if (!videoUrl || typeof videoUrl !== "string") {
+      return NextResponse.json(
+        { error: "Missing or invalid URL" },
+        { status: 400 }
+      );
+    }
+
+    // Basic URL validation
+    try {
+      const parsed = new URL(videoUrl);
+      if (!["http:", "https:"].includes(parsed.protocol)) {
+        throw new Error("Invalid protocol");
+      }
+    } catch {
+      return NextResponse.json(
+        { error: "Invalid URL format" },
+        { status: 400 }
+      );
+    }
+
+    const sanitizedUrl = videoUrl.replace(/[;&|`$(){}!#]/g, "");
+
+    // Call yt-dlp with optimized flags for fast extraction
+    const { stdout, stderr } = await execAsync(
+      `yt-dlp -J --no-warnings --no-playlist --flat-playlist "${sanitizedUrl}"`,
+      { timeout: 30000, maxBuffer: 10 * 1024 * 1024 }
+    );
+
+    if (!stdout) {
+      console.error("yt-dlp stderr:", stderr);
+      return NextResponse.json(
+        {
+          error:
+            "Failed to extract video information. Make sure the link is valid and public.",
+        },
+        { status: 500 }
+      );
+    }
+
+    const info: YTDLPInfo = JSON.parse(stdout);
+
+    // Analyze available formats
+    const availableHeights = new Set<number>();
+    const combinedFormats: Map<number, YTDLPFormat> = new Map(); // height -> best combined format
+    let hasAudio = false;
+
+    for (const fmt of info.formats || []) {
+      if (fmt.height && fmt.vcodec !== "none") {
+        availableHeights.add(fmt.height);
+      }
+      if (fmt.acodec !== "none" && fmt.vcodec === "none") {
+        hasAudio = true;
+      }
+
+      // Track combined formats (have both video and audio) for direct proxy
+      if (
+        fmt.height &&
+        fmt.vcodec !== "none" &&
+        fmt.acodec !== "none" &&
+        fmt.url &&
+        fmt.protocol === "https"
+      ) {
+        const existing = combinedFormats.get(fmt.height);
+        if (
+          !existing ||
+          (fmt.tbr || 0) > (existing.tbr || 0)
+        ) {
+          combinedFormats.set(fmt.height, fmt);
+        }
+      }
+    }
+
+    // Build quality options
+    const qualities: QualityResult[] = [];
+
+    for (const tier of QUALITY_TIERS) {
+      const hasQuality = Array.from(availableHeights).some(
+        (h) => h >= tier.height
+      );
+      if (!hasQuality) continue;
+
+      // Check if there's a combined format for this tier (direct proxy = fastest)
+      const combined = combinedFormats.get(tier.height);
+      if (combined && combined.url) {
+        qualities.push({
+          label: tier.label,
+          is_proxy: true,
+          direct_url: combined.url,
+          source_url: sanitizedUrl,
+          filesize: combined.filesize || combined.filesize_approx,
+        });
+      } else {
+        // Need yt-dlp to merge video + audio (slower but supports all resolutions)
+        qualities.push({
+          label: tier.label,
+          is_proxy: true,
+          format_spec: tier.format,
+          source_url: sanitizedUrl,
+        });
+      }
+    }
+
+    // Fallback if no tiers matched
+    if (qualities.length === 0) {
+      qualities.push({
+        label: "Best Quality",
+        is_proxy: true,
+        format_spec: "best",
+        source_url: sanitizedUrl,
+      });
+    }
+
+    // Audio option
+    if (hasAudio || (info.formats?.length ?? 0) > 0) {
+      qualities.push({
+        label: "🎵 Audio Only (M4A)",
+        is_proxy: true,
+        format_spec: "bestaudio[ext=m4a]/bestaudio",
+        source_url: sanitizedUrl,
+      });
+    }
+
+    return NextResponse.json({
+      thumbnail: info.thumbnail || "",
+      title: info.title || "Untitled",
+      platform: info.extractor_key || info.extractor || "Unknown",
+      duration: info.duration || 0,
+      available_qualities: qualities,
+    });
+  } catch (error: any) {
+    console.error("Download API error:", error);
+    return NextResponse.json(
+      {
+        error: error.killed
+          ? "Request timed out. The video may be too long or the platform is slow."
+          : "Failed to extract video information. Ensure the link is valid and public.",
+      },
+      { status: 500 }
+    );
+  }
+}
