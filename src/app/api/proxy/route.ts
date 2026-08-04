@@ -8,10 +8,14 @@ import { tmpdir } from "os";
 
 const execAsync = promisify(exec);
 
-// Read YouTube cookies: first from Render Secret Files, then from env variable
+const PUBLIC_COOKIES_PATH = join(process.cwd(), "public", "cookies.txt");
 const SECRETS_COOKIES_PATH = "/etc/secrets/cookies.txt";
 const TEMP_COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
+
 function getCookiesFlag(): string {
+  if (existsSync(PUBLIC_COOKIES_PATH)) {
+    return `--cookies "${PUBLIC_COOKIES_PATH}"`;
+  }
   if (existsSync(SECRETS_COOKIES_PATH)) {
     try {
       const content = readFileSync(SECRETS_COOKIES_PATH, "utf-8");

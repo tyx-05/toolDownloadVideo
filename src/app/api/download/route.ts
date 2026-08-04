@@ -7,12 +7,16 @@ import { tmpdir } from "os";
 
 const execAsync = promisify(exec);
 
-// Read YouTube cookies: first from Render Secret Files, then from env variable
+const PUBLIC_COOKIES_PATH = join(process.cwd(), "public", "cookies.txt");
 const SECRETS_COOKIES_PATH = "/etc/secrets/cookies.txt";
 const TEMP_COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
 
 function getCookiesFlag(): string {
-  // Option 1: Render Secret Files
+  // Option 1: Bundled public/cookies.txt in project repository
+  if (existsSync(PUBLIC_COOKIES_PATH)) {
+    return `--cookies "${PUBLIC_COOKIES_PATH}"`;
+  }
+  // Option 2: Render Secret Files
   if (existsSync(SECRETS_COOKIES_PATH)) {
     try {
       const content = readFileSync(SECRETS_COOKIES_PATH, "utf-8");
@@ -24,11 +28,11 @@ function getCookiesFlag(): string {
       console.error("Failed to read /etc/secrets/cookies.txt:", e);
     }
   }
-  // Option 2: Already written temp file
+  // Option 3: Already written temp file
   if (existsSync(TEMP_COOKIES_PATH)) {
     return `--cookies "${TEMP_COOKIES_PATH}"`;
   }
-  // Option 3: Environment variable
+  // Option 4: Environment variable
   const cookiesEnv = process.env.YOUTUBE_COOKIES;
   if (cookiesEnv && cookiesEnv.trim().length > 10) {
     try {
@@ -152,14 +156,14 @@ export async function POST(request: NextRequest) {
 
     // Clean extraction attempts with multiple strategies
     const strategies = [
-      // 1. TV Embedded + Web Creator + Android (bypasses YouTube bot block on cloud IPs)
-      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 2. TV Embedded without cookies
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 3. Default client with cookies
+      // 1. Default client WITH cookies (Best quality & format support)
       `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 2. TV Embedded + Web Creator + Android (With cookies)
+      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 3. TV Embedded without cookies
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
       // 4. Mobile web client
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=mweb,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=mweb,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
       // 5. iOS client fallback
       `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
     ];
