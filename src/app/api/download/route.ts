@@ -109,9 +109,9 @@ export async function POST(request: NextRequest) {
 
     const sanitizedUrl = videoUrl.replace(/[;&|`$(){}!#]/g, "");
 
-    // Call yt-dlp with optimized flags for fast extraction
+    // Call yt-dlp with optimized flags and extractor args to bypass YouTube bot blocking on servers
     const { stdout, stderr } = await execAsync(
-      `yt-dlp -J --no-warnings --no-playlist --flat-playlist "${sanitizedUrl}"`,
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios,web" --no-playlist --flat-playlist "${sanitizedUrl}"`,
       { timeout: 30000, maxBuffer: 10 * 1024 * 1024 }
     );
 

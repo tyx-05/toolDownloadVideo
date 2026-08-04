@@ -104,6 +104,7 @@ export async function GET(request: NextRequest) {
       "--buffer-size 16K",
       "--retries 3",
       "--fragment-retries 3",
+      "--extractor-args \"youtube:player_client=ios,web\"",
       "--no-warnings",
       "--no-playlist",
       `-o "${tempFile}"`,
