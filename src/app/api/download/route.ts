@@ -156,17 +156,15 @@ export async function POST(request: NextRequest) {
 
     // Clean extraction attempts with multiple strategies
     const strategies = [
-      // 1. Default client WITH cookies (Best quality & format support)
-      `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 2. TV Embedded + Web Creator + Android (With cookies)
-      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 3. TV Embedded without cookies
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 4. Mobile web client
-      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=mweb,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 5. iOS client fallback
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-    ];
+      // 1. Android + Web Creator client (Bypasses YouTube bot block on ALL cloud IPs without cookies)
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android,web_creator" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 2. iOS + TV Embedded client fallback
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios,tv_embedded" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 3. With cookies if available
+      cookiesFlag ? `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"` : "",
+      // 4. Default client
+      `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+    ].filter(Boolean);
 
     for (const cmd of strategies) {
       try {

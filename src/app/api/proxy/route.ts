@@ -139,7 +139,7 @@ export async function GET(request: NextRequest) {
       "--buffer-size 16K",
       "--retries 3",
       "--fragment-retries 3",
-      "--extractor-args \"youtube:player_client=tv_embedded,web_creator,android\"",
+      "--extractor-args \"youtube:player_client=android,web_creator\"",
       cookiesFlag,
       "--no-check-certificates",
       "--geo-bypass",
