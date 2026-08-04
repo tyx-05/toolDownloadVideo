@@ -138,47 +138,45 @@ export async function POST(request: NextRequest) {
     const sanitizedUrl = videoUrl.replace(/[;&|`$(){}!#]/g, "");
     const cookiesFlag = getCookiesFlag();
 
-    // Try multiple player clients to bypass YouTube bot detection on cloud servers
-    const clientStrategies = [
-      "youtube:player_client=mweb",
-      "youtube:player_client=android_creator",
-      "youtube:player_client=ios,mweb",
-      "youtube:player_client=tv,mweb",
-    ];
-
     let stdout = "";
     let lastError = "";
 
-    for (const clientArg of clientStrategies) {
-      try {
-        const result = await execAsync(
-          `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
-          { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
-        );
-        if (result.stdout && result.stdout.trim().startsWith("{")) {
-          stdout = result.stdout;
-          break;
-        }
+    // Strategy 1: Default client with cookies (best format availability)
+    try {
+      const result = await execAsync(
+        `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+        { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
+      );
+      if (result.stdout && result.stdout.trim().startsWith("{")) {
+        stdout = result.stdout;
+      } else {
         lastError = result.stderr || "Empty output";
-      } catch (err: any) {
-        lastError = err.stderr || err.message || "Unknown error";
-        console.error(`yt-dlp failed with ${clientArg}:`, lastError.slice(0, 200));
-        continue;
       }
+    } catch (err: any) {
+      lastError = err.stderr || err.message || "Unknown error";
+      console.error("yt-dlp default failed:", lastError.slice(0, 200));
     }
 
-    // If all strategies failed, try one last time without extractor-args
+    // Strategy 2: Try with mweb player client as fallback
     if (!stdout) {
-      try {
-        const result = await execAsync(
-          `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
-          { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
-        );
-        if (result.stdout && result.stdout.trim().startsWith("{")) {
-          stdout = result.stdout;
+      const fallbackClients = [
+        "youtube:player_client=mweb",
+        "youtube:player_client=android_creator",
+      ];
+      for (const clientArg of fallbackClients) {
+        try {
+          const result = await execAsync(
+            `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+            { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
+          );
+          if (result.stdout && result.stdout.trim().startsWith("{")) {
+            stdout = result.stdout;
+            break;
+          }
+        } catch (err: any) {
+          lastError = err.stderr || err.message || "Unknown error";
+          console.error(`yt-dlp failed with ${clientArg}:`, lastError.slice(0, 200));
         }
-      } catch (err: any) {
-        lastError = err.stderr || err.message || "Unknown error";
       }
     }
 
