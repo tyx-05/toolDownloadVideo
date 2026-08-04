@@ -1,12 +1,30 @@
 import { NextRequest } from "next/server";
 import { exec, spawn } from "child_process";
 import { promisify } from "util";
-import { createReadStream, unlinkSync, existsSync, statSync, mkdirSync } from "fs";
+import { createReadStream, unlinkSync, existsSync, statSync, mkdirSync, writeFileSync } from "fs";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { tmpdir } from "os";
 
 const execAsync = promisify(exec);
+
+// Write YouTube cookies from environment variable to a temp file
+const COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
+function getCookiesFlag(): string {
+  if (existsSync(COOKIES_PATH)) {
+    return `--cookies "${COOKIES_PATH}"`;
+  }
+  const cookiesEnv = process.env.YOUTUBE_COOKIES;
+  if (cookiesEnv) {
+    try {
+      writeFileSync(COOKIES_PATH, cookiesEnv, "utf-8");
+      return `--cookies "${COOKIES_PATH}"`;
+    } catch (e) {
+      console.error("Failed to write cookies file:", e);
+    }
+  }
+  return "";
+}
 
 export async function GET(request: NextRequest) {
   const mode = request.nextUrl.searchParams.get("mode"); // "direct" or "merge"
@@ -95,6 +113,7 @@ export async function GET(request: NextRequest) {
     // --buffer-size 16K      : Larger buffer for faster throughput
     // --retries 3            : Retry failed fragments
     // --fragment-retries 3   : Retry failed fragment downloads
+    const cookiesFlag = getCookiesFlag();
     const cmd = [
       "yt-dlp",
       `-f "${sanitizedFormat}"`,
@@ -105,6 +124,7 @@ export async function GET(request: NextRequest) {
       "--retries 3",
       "--fragment-retries 3",
       "--extractor-args \"youtube:player_client=mweb\"",
+      cookiesFlag,
       "--no-check-certificates",
       "--geo-bypass",
       "--no-warnings",

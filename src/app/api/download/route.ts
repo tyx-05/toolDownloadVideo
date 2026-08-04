@@ -1,8 +1,29 @@
 import { NextRequest, NextResponse } from "next/server";
 import { exec } from "child_process";
 import { promisify } from "util";
+import { writeFileSync, existsSync } from "fs";
+import { join } from "path";
+import { tmpdir } from "os";
 
 const execAsync = promisify(exec);
+
+// Write YouTube cookies from environment variable to a temp file
+const COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
+function getCookiesFlag(): string {
+  if (existsSync(COOKIES_PATH)) {
+    return `--cookies "${COOKIES_PATH}"`;
+  }
+  const cookiesEnv = process.env.YOUTUBE_COOKIES;
+  if (cookiesEnv) {
+    try {
+      writeFileSync(COOKIES_PATH, cookiesEnv, "utf-8");
+      return `--cookies "${COOKIES_PATH}"`;
+    } catch (e) {
+      console.error("Failed to write cookies file:", e);
+    }
+  }
+  return "";
+}
 
 interface YTDLPFormat {
   format_id: string;
@@ -90,7 +111,7 @@ export async function POST(request: NextRequest) {
     if (!videoUrl || typeof videoUrl !== "string") {
       return NextResponse.json(
         { error: "Missing or invalid URL" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
@@ -103,11 +124,12 @@ export async function POST(request: NextRequest) {
     } catch {
       return NextResponse.json(
         { error: "Invalid URL format" },
-        { status: 400 }
+        { status: 400 },
       );
     }
 
     const sanitizedUrl = videoUrl.replace(/[;&|`$(){}!#]/g, "");
+    const cookiesFlag = getCookiesFlag();
 
     // Try multiple player clients to bypass YouTube bot detection on cloud servers
     const clientStrategies = [
@@ -123,7 +145,7 @@ export async function POST(request: NextRequest) {
     for (const clientArg of clientStrategies) {
       try {
         const result = await execAsync(
-          `yt-dlp -J --no-warnings --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
+          `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
           { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
         );
         if (result.stdout && result.stdout.trim().startsWith("{")) {
@@ -142,7 +164,7 @@ export async function POST(request: NextRequest) {
     if (!stdout) {
       try {
         const result = await execAsync(
-          `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
+          `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
           { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
         );
         if (result.stdout && result.stdout.trim().startsWith("{")) {
@@ -155,7 +177,6 @@ export async function POST(request: NextRequest) {
 
     if (!stdout) {
       console.error("All yt-dlp strategies failed. Last error:", lastError);
-      // Include detailed error for debugging
       const errorDetail = lastError.slice(0, 300);
       return NextResponse.json(
         {
@@ -189,10 +210,7 @@ export async function POST(request: NextRequest) {
         fmt.protocol === "https"
       ) {
         const existing = combinedFormats.get(fmt.height);
-        if (
-          !existing ||
-          (fmt.tbr || 0) > (existing.tbr || 0)
-        ) {
+        if (!existing || (fmt.tbr || 0) > (existing.tbr || 0)) {
           combinedFormats.set(fmt.height, fmt);
         }
       }
@@ -203,7 +221,7 @@ export async function POST(request: NextRequest) {
 
     for (const tier of QUALITY_TIERS) {
       const hasQuality = Array.from(availableHeights).some(
-        (h) => h >= tier.height
+        (h) => h >= tier.height,
       );
       if (!hasQuality) continue;
 
@@ -263,7 +281,7 @@ export async function POST(request: NextRequest) {
           ? "Request timed out. The video may be too long or the platform is slow."
           : "Failed to extract video information. Ensure the link is valid and public.",
       },
-      { status: 500 }
+      { status: 500 },
     );
   }
 }
