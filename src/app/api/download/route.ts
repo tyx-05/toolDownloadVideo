@@ -7,17 +7,24 @@ import { tmpdir } from "os";
 
 const execAsync = promisify(exec);
 
-// Write YouTube cookies from environment variable to a temp file
-const COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
+// Read YouTube cookies: first from Render Secret Files, then from env variable
+const SECRETS_COOKIES_PATH = "/etc/secrets/cookies.txt";
+const TEMP_COOKIES_PATH = join(tmpdir(), "yt-cookies.txt");
 function getCookiesFlag(): string {
-  if (existsSync(COOKIES_PATH)) {
-    return `--cookies "${COOKIES_PATH}"`;
+  // Option 1: Render Secret Files (recommended)
+  if (existsSync(SECRETS_COOKIES_PATH)) {
+    return `--cookies "${SECRETS_COOKIES_PATH}"`;
   }
+  // Option 2: Already written temp file
+  if (existsSync(TEMP_COOKIES_PATH)) {
+    return `--cookies "${TEMP_COOKIES_PATH}"`;
+  }
+  // Option 3: Environment variable → write to temp file
   const cookiesEnv = process.env.YOUTUBE_COOKIES;
   if (cookiesEnv) {
     try {
-      writeFileSync(COOKIES_PATH, cookiesEnv, "utf-8");
-      return `--cookies "${COOKIES_PATH}"`;
+      writeFileSync(TEMP_COOKIES_PATH, cookiesEnv, "utf-8");
+      return `--cookies "${TEMP_COOKIES_PATH}"`;
     } catch (e) {
       console.error("Failed to write cookies file:", e);
     }
