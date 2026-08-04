@@ -52,7 +52,25 @@ function getCookiesFlag(): string {
 
 export async function GET(request: NextRequest) {
   const mode = request.nextUrl.searchParams.get("mode"); // "direct" or "merge"
-  const directUrl = request.nextUrl.searchParams.get("url"); // direct stream URL
+  const b64Url = request.nextUrl.searchParams.get("b64url");
+  let directUrl = request.nextUrl.searchParams.get("url");
+
+  if (b64Url) {
+    try {
+      directUrl = Buffer.from(b64Url, "base64").toString("utf-8");
+    } catch {
+      directUrl = request.nextUrl.searchParams.get("url");
+    }
+  } else if (directUrl && request.url.includes("&source=")) {
+    // Full URL extraction for complex CDN URLs (Bilibili/TikTok) with internal & params
+    const rawReqUrl = request.url;
+    const urlStart = rawReqUrl.indexOf("url=") + 4;
+    const sourceStart = rawReqUrl.indexOf("&source=");
+    if (urlStart > 3 && sourceStart > urlStart) {
+      directUrl = decodeURIComponent(rawReqUrl.slice(urlStart, sourceStart));
+    }
+  }
+
   const formatSpec = request.nextUrl.searchParams.get("format");
   const sourceUrl = request.nextUrl.searchParams.get("source");
   const title = request.nextUrl.searchParams.get("title") || "video";
@@ -68,11 +86,20 @@ export async function GET(request: NextRequest) {
   // ─── MODE 1: Direct URL proxy (fastest - no yt-dlp needed) ───
   if (mode === "direct" && directUrl) {
     try {
+      let refererHeader = sourceUrl || "https://www.youtube.com/";
+      if (sourceUrl) {
+        if (sourceUrl.includes("bilibili.com")) refererHeader = "https://www.bilibili.com/";
+        else if (sourceUrl.includes("tiktok.com") || sourceUrl.includes("douyin.com")) refererHeader = "https://www.tiktok.com/";
+        else if (sourceUrl.includes("facebook.com") || sourceUrl.includes("fb.watch")) refererHeader = "https://www.facebook.com/";
+        else if (sourceUrl.includes("instagram.com")) refererHeader = "https://www.instagram.com/";
+        else if (sourceUrl.includes("twitter.com") || sourceUrl.includes("x.com")) refererHeader = "https://x.com/";
+      }
+
       const upstream = await fetch(directUrl, {
         headers: {
           "User-Agent":
-            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36",
-          Referer: sourceUrl || "",
+            "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36",
+          Referer: refererHeader,
         },
       });
 

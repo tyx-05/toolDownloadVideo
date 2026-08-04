@@ -154,17 +154,31 @@ export async function POST(request: NextRequest) {
     let stdout = "";
     let lastError = "";
 
+    const isYouTube =
+      sanitizedUrl.includes("youtube.com") ||
+      sanitizedUrl.includes("youtu.be");
+
     // Clean extraction attempts with multiple strategies
-    const strategies = [
-      // 1. Android VR + Web client (Returns ALL 4K, 2K, 1080p, 720p, 480p, 360p resolutions without bot blocks)
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android_vr,web" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 2. iOS + TV Embedded client fallback
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios,tv_embedded" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 3. With cookies if available
-      cookiesFlag ? `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"` : "",
-      // 4. Default client
-      `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-    ].filter(Boolean);
+    const strategies = isYouTube
+      ? [
+          // 1. Android VR + Web client (Returns ALL 4K, 2K, 1080p, 720p, 480p, 360p resolutions without bot blocks)
+          `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android_vr,web" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+          // 2. iOS + TV Embedded client fallback
+          `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios,tv_embedded" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+          // 3. With cookies if available
+          cookiesFlag
+            ? `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`
+            : "",
+          // 4. Default client
+          `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+        ].filter(Boolean)
+      : [
+          // Universal direct extractor for Bilibili, TikTok, Douyin, Facebook, Instagram, Twitter, etc.
+          `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+          cookiesFlag
+            ? `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`
+            : "",
+        ].filter(Boolean);
 
     for (const cmd of strategies) {
       try {

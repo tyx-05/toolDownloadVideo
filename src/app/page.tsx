@@ -117,7 +117,8 @@ export default function Home() {
 
       if (option.direct_url) {
         // Direct proxy mode — instant streaming, no yt-dlp needed
-        proxyUrl = `/api/proxy?mode=direct&url=${encodeURIComponent(option.direct_url)}&source=${encodeURIComponent(option.source_url)}&title=${encodeURIComponent(safeTitle)}`;
+        const b64 = typeof window !== "undefined" ? btoa(unescape(encodeURIComponent(option.direct_url))) : "";
+        proxyUrl = `/api/proxy?mode=direct&b64url=${encodeURIComponent(b64)}&source=${encodeURIComponent(option.source_url)}&title=${encodeURIComponent(safeTitle)}`;
       } else {
         // Merge mode — yt-dlp downloads + merges video+audio
         proxyUrl = `/api/proxy?mode=merge&format=${encodeURIComponent(option.format_spec || "best")}&source=${encodeURIComponent(option.source_url)}&title=${encodeURIComponent(safeTitle)}`;
@@ -239,11 +240,7 @@ export default function Home() {
                 disabled={isLoading || !url}
                 className="px-8 py-4 rounded-2xl bg-gray-900 dark:bg-white hover:bg-gray-800 dark:hover:bg-gray-100 text-white dark:text-black transition-all font-bold shadow-xl shadow-gray-900/20 dark:shadow-white/20 disabled:opacity-50 disabled:cursor-not-allowed flex items-center justify-center min-w-[140px] flex-1 sm:flex-none"
               >
-                {isLoading ? (
-                  <Loader2 className="animate-spin" />
-                ) : (
-                  "Download"
-                )}
+                {isLoading ? <Loader2 className="animate-spin" /> : "Download"}
               </button>
             </div>
           </div>
