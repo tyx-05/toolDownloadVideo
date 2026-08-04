@@ -155,10 +155,11 @@ export async function POST(request: NextRequest) {
 
     if (!stdout) {
       console.error("All yt-dlp strategies failed. Last error:", lastError);
+      // Include detailed error for debugging
+      const errorDetail = lastError.slice(0, 300);
       return NextResponse.json(
         {
-          error:
-            "Failed to extract video information. Make sure the link is valid and public.",
+          error: `Extraction failed. Detail: ${errorDetail}`,
         },
         { status: 500 }
       );
