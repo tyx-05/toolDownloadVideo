@@ -337,12 +337,12 @@ export default function Home() {
                     <CheckCircle2 className="w-4 h-4 text-green-500" />
                   </div>
 
-                  <h2 className="text-xl sm:text-2xl font-bold line-clamp-2 mb-4 text-gray-900 dark:text-white leading-tight">
+                  <h2 className="text-xl sm:text-2xl font-extrabold line-clamp-2 mb-4 text-slate-900 dark:text-white drop-shadow-sm leading-snug">
                     {videoInfo.title || "Untitled Video"}
                   </h2>
 
                   <div className="flex flex-col gap-2">
-                    <p className="text-sm font-medium text-gray-500 dark:text-gray-400 uppercase tracking-widest mb-1">
+                    <p className="text-xs font-bold text-indigo-600 dark:text-indigo-300 uppercase tracking-widest mb-1">
                       Available Downloads
                     </p>
                     {videoInfo.available_qualities.map((option, idx) => {
