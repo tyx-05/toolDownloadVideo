@@ -144,7 +144,7 @@ export async function POST(request: NextRequest) {
     // Strategy 1: Default client with cookies (best format availability)
     try {
       const result = await execAsync(
-        `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+        `yt-dlp -J --no-warnings ${cookiesFlag} --ignore-no-formats-error -f "b/bv+ba/b*" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
         { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
       );
       if (result.stdout && result.stdout.trim().startsWith("{")) {
@@ -162,11 +162,12 @@ export async function POST(request: NextRequest) {
       const fallbackClients = [
         "youtube:player_client=mweb",
         "youtube:player_client=android_creator",
+        "youtube:player_client=ios",
       ];
       for (const clientArg of fallbackClients) {
         try {
           const result = await execAsync(
-            `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+            `yt-dlp -J --no-warnings ${cookiesFlag} --ignore-no-formats-error -f "b/bv+ba/b*" --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
             { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
           );
           if (result.stdout && result.stdout.trim().startsWith("{")) {
