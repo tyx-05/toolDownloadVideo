@@ -23,7 +23,7 @@ ENV NEXT_TELEMETRY_DISABLED 1
 
 # Install python, ffmpeg, and yt-dlp required for the app
 RUN apk add --no-cache python3 py3-pip ffmpeg \
-    && pip3 install --no-cache-dir --break-system-packages yt-dlp
+    && pip3 install --no-cache-dir --break-system-packages https://github.com/yt-dlp/yt-dlp/archive/master.zip
 
 RUN addgroup --system --gid 1001 nodejs
 RUN adduser --system --uid 1001 nextjs
