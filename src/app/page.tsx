@@ -125,17 +125,12 @@ export default function Home() {
         proxyUrl = `/api/proxy?mode=merge&format=${encodeURIComponent(option.format_spec || "best")}&source=${encodeURIComponent(option.source_url)}&title=${encodeURIComponent(safeTitle)}`;
       }
 
-      // Standard single download via anchor tag (prevents double Save As popup)
-      const a = document.createElement("a");
-      a.href = proxyUrl;
-      a.download = `${safeTitle}.${ext}`;
-      document.body.appendChild(a);
-      a.click();
-      document.body.removeChild(a);
+      // Direct browser download trigger via location stream
+      window.location.href = proxyUrl;
     } catch (err: any) {
       setError(err.message || "Download failed");
     } finally {
-      setTimeout(() => setDownloadingIdx(null), 1500);
+      setTimeout(() => setDownloadingIdx(null), 3000);
     }
   };
 
