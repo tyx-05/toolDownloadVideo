@@ -143,16 +143,16 @@ export async function POST(request: NextRequest) {
 
     // Clean extraction attempts with multiple strategies
     const strategies = [
-      // 1. With cookies if available, default client
+      // 1. TV Embedded + Web Creator + Android (bypasses YouTube bot block on cloud IPs)
+      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 2. TV Embedded without cookies
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=tv_embedded,web_creator,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 3. Default client with cookies
       `yt-dlp -J --no-warnings ${cookiesFlag} --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 2. Without cookies, default client
-      `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 3. Mobile web client with cookies
-      `yt-dlp -J --no-warnings ${cookiesFlag} --extractor-args "youtube:player_client=mweb" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 4. Mobile web client without cookies
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=mweb" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
-      // 5. Android creator client
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android_creator" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 4. Mobile web client
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=mweb,android" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 5. iOS client fallback
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
     ];
 
     for (const cmd of strategies) {
