@@ -1,7 +1,15 @@
 import { NextRequest } from "next/server";
 import { exec, spawn } from "child_process";
 import { promisify } from "util";
-import { createReadStream, unlinkSync, existsSync, statSync, mkdirSync, writeFileSync, readFileSync } from "fs";
+import {
+  createReadStream,
+  unlinkSync,
+  existsSync,
+  statSync,
+  mkdirSync,
+  writeFileSync,
+  readFileSync,
+} from "fs";
 import { join } from "path";
 import { randomUUID } from "crypto";
 import { tmpdir } from "os";
@@ -53,7 +61,7 @@ export async function GET(request: NextRequest) {
     title
       .replace(
         /[^a-zA-Z0-9_\-\s\u00C0-\u024F\u1E00-\u1EFF\u3000-\u9FFF\uAC00-\uD7AF]/g,
-        ""
+        "",
       )
       .trim() || "video";
 
@@ -71,18 +79,18 @@ export async function GET(request: NextRequest) {
       if (!upstream.ok) {
         return new Response(
           JSON.stringify({ error: `Upstream returned ${upstream.status}` }),
-          { status: 502, headers: { "Content-Type": "application/json" } }
+          { status: 502, headers: { "Content-Type": "application/json" } },
         );
       }
 
       const headers = new Headers();
       headers.set(
         "Content-Disposition",
-        `attachment; filename="${safeTitle}.mp4"`
+        `attachment; filename="${safeTitle}.mp4"`,
       );
       headers.set(
         "Content-Type",
-        upstream.headers.get("content-type") || "video/mp4"
+        upstream.headers.get("content-type") || "video/mp4",
       );
       const cl = upstream.headers.get("content-length");
       if (cl) headers.set("Content-Length", cl);
@@ -92,7 +100,7 @@ export async function GET(request: NextRequest) {
       console.error("[proxy] Direct proxy error:", error.message);
       return new Response(
         JSON.stringify({ error: "Direct download failed: " + error.message }),
-        { status: 500, headers: { "Content-Type": "application/json" } }
+        { status: 500, headers: { "Content-Type": "application/json" } },
       );
     }
   }
@@ -101,7 +109,7 @@ export async function GET(request: NextRequest) {
   if (!formatSpec || !sourceUrl) {
     return new Response(
       JSON.stringify({ error: "Missing format or source URL" }),
-      { status: 400, headers: { "Content-Type": "application/json" } }
+      { status: 400, headers: { "Content-Type": "application/json" } },
     );
   }
 
@@ -138,6 +146,7 @@ export async function GET(request: NextRequest) {
       "--buffer-size 1M",
       "--http-chunk-size 10M",
       "--no-mtime",
+      '--postprocessor-args "ffmpeg:-c:v copy -c:a copy"',
       "--retries 5",
       "--fragment-retries 5",
       '--extractor-args "youtube:player_client=android_vr,web"',
@@ -153,7 +162,7 @@ export async function GET(request: NextRequest) {
       .join(" ");
 
     console.log(
-      `[proxy] Starting optimized download: format=${sanitizedFormat}`
+      `[proxy] Starting optimized download: format=${sanitizedFormat}`,
     );
     const startTime = Date.now();
 
@@ -179,7 +188,7 @@ export async function GET(request: NextRequest) {
       if (!existsSync(finalFile)) {
         return new Response(
           JSON.stringify({ error: "Download failed. File was not created." }),
-          { status: 500, headers: { "Content-Type": "application/json" } }
+          { status: 500, headers: { "Content-Type": "application/json" } },
         );
       }
     }
@@ -220,7 +229,7 @@ export async function GET(request: NextRequest) {
     const headers = new Headers();
     headers.set(
       "Content-Disposition",
-      `attachment; filename="${safeTitle}.${ext}"`
+      `attachment; filename="${safeTitle}.${ext}"`,
     );
     headers.set("Content-Type", contentType);
     headers.set("Content-Length", String(stat.size));
@@ -239,7 +248,7 @@ export async function GET(request: NextRequest) {
           : "Download failed. " +
             (error.stderr?.slice(0, 200) || error.message),
       }),
-      { status: 500, headers: { "Content-Type": "application/json" } }
+      { status: 500, headers: { "Content-Type": "application/json" } },
     );
   }
 }
