@@ -109,14 +109,52 @@ export async function POST(request: NextRequest) {
 
     const sanitizedUrl = videoUrl.replace(/[;&|`$(){}!#]/g, "");
 
-    // Call yt-dlp with optimized flags and extractor args to bypass YouTube bot blocking on servers
-    const { stdout, stderr } = await execAsync(
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios,web" --no-playlist --flat-playlist "${sanitizedUrl}"`,
-      { timeout: 30000, maxBuffer: 10 * 1024 * 1024 }
-    );
+    // Try multiple player clients to bypass YouTube bot detection on cloud servers
+    const clientStrategies = [
+      "youtube:player_client=mweb",
+      "youtube:player_client=android_creator",
+      "youtube:player_client=ios,mweb",
+      "youtube:player_client=tv,mweb",
+    ];
+
+    let stdout = "";
+    let lastError = "";
+
+    for (const clientArg of clientStrategies) {
+      try {
+        const result = await execAsync(
+          `yt-dlp -J --no-warnings --extractor-args "${clientArg}" --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
+          { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
+        );
+        if (result.stdout && result.stdout.trim().startsWith("{")) {
+          stdout = result.stdout;
+          break;
+        }
+        lastError = result.stderr || "Empty output";
+      } catch (err: any) {
+        lastError = err.stderr || err.message || "Unknown error";
+        console.error(`yt-dlp failed with ${clientArg}:`, lastError.slice(0, 200));
+        continue;
+      }
+    }
+
+    // If all strategies failed, try one last time without extractor-args
+    if (!stdout) {
+      try {
+        const result = await execAsync(
+          `yt-dlp -J --no-warnings --no-check-certificates --geo-bypass --no-playlist --flat-playlist "${sanitizedUrl}"`,
+          { timeout: 45000, maxBuffer: 10 * 1024 * 1024 }
+        );
+        if (result.stdout && result.stdout.trim().startsWith("{")) {
+          stdout = result.stdout;
+        }
+      } catch (err: any) {
+        lastError = err.stderr || err.message || "Unknown error";
+      }
+    }
 
     if (!stdout) {
-      console.error("yt-dlp stderr:", stderr);
+      console.error("All yt-dlp strategies failed. Last error:", lastError);
       return NextResponse.json(
         {
           error:
