@@ -60,10 +60,11 @@ export default function Home() {
   };
 
   const formatDuration = (seconds: number) => {
-    if (!seconds) return "Unknown";
-    const h = Math.floor(seconds / 3600);
-    const m = Math.floor((seconds % 3600) / 60);
-    const s = seconds % 60;
+    if (!seconds) return "0:00";
+    const totalSecs = Math.floor(seconds);
+    const h = Math.floor(totalSecs / 3600);
+    const m = Math.floor((totalSecs % 3600) / 60);
+    const s = totalSecs % 60;
     if (h > 0)
       return `${h}:${m.toString().padStart(2, "0")}:${s.toString().padStart(2, "0")}`;
     return `${m}:${s.toString().padStart(2, "0")}`;
@@ -281,9 +282,18 @@ export default function Home() {
                 <div className="w-full md:w-1/2 aspect-video rounded-2xl overflow-hidden relative shadow-lg bg-black/10 group">
                   {videoInfo.thumbnail ? (
                     <img
-                      src={videoInfo.thumbnail}
+                      src={videoInfo.thumbnail.replace(/^http:\/\//i, "https://")}
                       alt={videoInfo.title}
+                      referrerPolicy="no-referrer"
                       className="w-full h-full object-cover transition-transform duration-500 group-hover:scale-105"
+                      onError={(e) => {
+                        const img = e.currentTarget;
+                        if (videoInfo.thumbnail && !img.dataset.proxied) {
+                          img.dataset.proxied = "true";
+                          const b64 = btoa(unescape(encodeURIComponent(videoInfo.thumbnail)));
+                          img.src = `/api/proxy?mode=direct&b64url=${encodeURIComponent(b64)}&source=${encodeURIComponent(url)}`;
+                        }
+                      }}
                     />
                   ) : (
                     <div className="w-full h-full flex items-center justify-center">
