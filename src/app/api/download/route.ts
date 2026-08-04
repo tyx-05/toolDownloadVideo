@@ -156,8 +156,8 @@ export async function POST(request: NextRequest) {
 
     // Clean extraction attempts with multiple strategies
     const strategies = [
-      // 1. Android + Web Creator client (Bypasses YouTube bot block on ALL cloud IPs without cookies)
-      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android,web_creator" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
+      // 1. Android VR + Web client (Returns ALL 4K, 2K, 1080p, 720p, 480p, 360p resolutions without bot blocks)
+      `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=android_vr,web" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
       // 2. iOS + TV Embedded client fallback
       `yt-dlp -J --no-warnings --extractor-args "youtube:player_client=ios,tv_embedded" --no-check-certificates --geo-bypass --no-playlist "${sanitizedUrl}"`,
       // 3. With cookies if available
